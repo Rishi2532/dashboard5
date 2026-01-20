@@ -125,8 +125,20 @@ router.get('/', async (req, res) => {
             la.villages_zero_supply,
             
             -- Additional scheme info from scheme_status
+            -- Additional scheme info from scheme_status
             MAX(ss.dashboard_url) as dashboard_url,
-            MAX(ss.mjp_commissioned) as mjp_commissioned
+            MAX(ss.mjp_commissioned) as mjp_commissioned,
+            MAX(ss.fully_completed_villages) as fully_completed_villages,
+            MAX(ss.total_villages_integrated) as total_villages_integrated,
+            MAX(ss.total_number_of_esr) as total_number_of_esr,
+            MAX(ss.total_esr_integrated) as total_esr_integrated,
+            MAX(ss.no_fully_completed_esr) as no_fully_completed_esr,
+            MAX(ss.fully_completion_scheme_status) as fully_completion_scheme_status,
+            MAX(ss.scheme_functional_status) as scheme_functional_status,
+            MAX(ss.flow_meters_connected) as flow_meters_connected,
+            MAX(ss.pressure_transmitter_connected) as pressure_transmitter_connected,
+            MAX(ss.residual_chlorine_analyzer_connected) as residual_chlorine_analyzer_connected,
+            MAX(ss.agency) as agency
           FROM 
             deduplicated_villages wsd
           JOIN
@@ -196,7 +208,19 @@ router.get('/', async (req, res) => {
           
           -- Additional scheme info
           dashboard_url,
-          mjp_commissioned
+          mjp_commissioned,
+          -- NEW: Add these columns to support CombinedSchemesWidget
+          fully_completed_villages,
+          total_villages_integrated,
+          total_number_of_esr,
+          total_esr_integrated,
+          no_fully_completed_esr,
+          fully_completion_scheme_status,
+          scheme_functional_status,
+          flow_meters_connected,
+          pressure_transmitter_connected,
+          residual_chlorine_analyzer_connected,
+          agency
         FROM 
           scheme_aggregation
       `;
@@ -213,13 +237,13 @@ router.get('/', async (req, res) => {
       
       // LPCD minimum filter
       if (minLpcd) {
-        conditions.push('CASE WHEN total_population > 0 THEN ROUND((total_water_day1 * 100000) / total_population, 2) ELSE 0 END >= $' + (queryParams.length + 1));
+        conditions.push('CASE WHEN total_population > 0 THEN ROUND((total_water_day7 * 100000) / total_population, 2) ELSE 0 END >= $' + (queryParams.length + 1));
         queryParams.push(Number(minLpcd));
       }
       
       // LPCD maximum filter
       if (maxLpcd) {
-        conditions.push('CASE WHEN total_population > 0 THEN ROUND((total_water_day1 * 100000) / total_population, 2) ELSE 0 END <= $' + (queryParams.length + 1));
+        conditions.push('CASE WHEN total_population > 0 THEN ROUND((total_water_day7 * 100000) / total_population, 2) ELSE 0 END < $' + (queryParams.length + 1));
         queryParams.push(Number(maxLpcd));
       }
       
@@ -237,8 +261,12 @@ router.get('/', async (req, res) => {
       // Add ordering
       baseQuery += ' ORDER BY region, scheme_name';
       
+      console.log('Executing Scheme LPCD Query:', baseQuery);
+      console.log('Query Params:', queryParams);
+
       // Execute the query
       const result = await client.query(baseQuery, queryParams);
+      console.log(`Query successful, returning ${result.rows.length} rows`);
       
       res.json(result.rows);
     } finally {

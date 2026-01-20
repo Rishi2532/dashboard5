@@ -8,9 +8,9 @@ interface CombinedSchemesWidgetProps {
   selectedRegion?: string;
 }
 
-const CombinedSchemesWidget: React.FC<CombinedSchemesWidgetProps> = ({ 
-  schemes, 
-  selectedRegion = "all" 
+const CombinedSchemesWidget: React.FC<CombinedSchemesWidgetProps> = ({
+  schemes,
+  selectedRegion = "all"
 }) => {
   const schemesToDisplay = schemes.slice(0, 5);
   const hasMoreSchemes = schemes.length > 5;
@@ -21,7 +21,7 @@ const CombinedSchemesWidget: React.FC<CombinedSchemesWidgetProps> = ({
       const getAgencyByRegion = (regionName: string): string => {
         const regionAgencyMap: { [key: string]: string } = {
           "Amravati": "Maharashtra Jeevan Pradhikaran, Amravati",
-          "Nagpur": "Maharashtra Jeevan Pradhikaran, Nagpur", 
+          "Nagpur": "Maharashtra Jeevan Pradhikaran, Nagpur",
           "Chhatrapati Sambhajinagar": "Maharashtra Jeevan Pradhikaran, Chhatrapati Sambhajinagar",
           "Nashik": "Maharashtra Jeevan Pradhikaran, Nashik",
           "Pune": "Maharashtra Jeevan Pradhikaran, Pune",
@@ -101,7 +101,7 @@ const CombinedSchemesWidget: React.FC<CombinedSchemesWidgetProps> = ({
       // Save and download
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-      
+
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -150,7 +150,7 @@ const CombinedSchemesWidget: React.FC<CombinedSchemesWidgetProps> = ({
     const normalized = normalizeStatus(s.fully_completion_scheme_status || '');
     return normalized === 'fully completed' || normalized === 'completed';
   }).length;
-  
+
   const inProgress = schemes.filter(s => {
     const normalized = normalizeStatus(s.fully_completion_scheme_status || '');
     return normalized === 'in progress';
@@ -164,8 +164,8 @@ const CombinedSchemesWidget: React.FC<CombinedSchemesWidgetProps> = ({
             <h3 className="text-sm font-medium text-gray-700">
               {selectedRegion !== "all" ? `${selectedRegion} Region - Schemes Analysis` : "Schemes Analysis"}
             </h3>
-            <Button 
-              size="sm" 
+            <Button
+              size="sm"
               onClick={handleExportToExcel}
               className="text-xs px-2 py-1 h-6"
               data-testid="button-export-excel"
@@ -189,8 +189,8 @@ const CombinedSchemesWidget: React.FC<CombinedSchemesWidgetProps> = ({
 
         <div className="max-h-[300px] overflow-y-auto">
           {schemesToDisplay.map((scheme, index) => (
-            <div 
-              key={scheme.scheme_id} 
+            <div
+              key={scheme.scheme_id}
               className={`px-4 py-3 ${index !== schemesToDisplay.length - 1 ? 'border-b border-gray-200' : ''}`}
               data-testid={`card-scheme-${scheme.scheme_id}`}
             >
@@ -204,7 +204,7 @@ const CombinedSchemesWidget: React.FC<CombinedSchemesWidgetProps> = ({
                   </p>
                 </div>
                 <div className="flex items-center">
-                  <span 
+                  <span
                     className={`text-xs px-2 py-1 rounded-full font-medium ${getStatusColor(scheme.fully_completion_scheme_status)}`}
                     data-testid={`status-scheme-${scheme.scheme_id}`}
                   >

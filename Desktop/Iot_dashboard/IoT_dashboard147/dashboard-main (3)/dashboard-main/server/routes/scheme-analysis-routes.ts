@@ -6,6 +6,59 @@ import path from 'path';
 const router = express.Router();
 const { Pool } = pg;
 
+// Get all schemes for overview
+router.get('/all', async (req, res) => {
+  try {
+    const { region } = req.query;
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    const client = await pool.connect();
+
+    try {
+      let query = `
+        SELECT 
+          scheme_id,
+          scheme_name,
+          region,
+          circle,
+          division,
+          sub_division,
+          block,
+          agency,
+          COALESCE(number_of_village, '0') as number_of_village,
+          COALESCE(total_villages_integrated, '0') as total_villages_integrated,
+          COALESCE(fully_completed_villages, '0') as fully_completed_villages,
+          COALESCE(total_number_of_esr, '0') as total_number_of_esr,
+          COALESCE(total_esr_integrated, '0') as total_esr_integrated,
+          COALESCE(no_fully_completed_esr, '0') as no_fully_completed_esr,
+          COALESCE(flow_meters_connected, '0') as flow_meters_connected,
+          COALESCE(pressure_transmitter_connected, '0') as pressure_transmitter_connected,
+          COALESCE(residual_chlorine_analyzer_connected, '0') as residual_chlorine_analyzer_connected,
+          mjp_commissioned,
+          mjp_fully_completed,
+          fully_completion_scheme_status,
+          scheme_functional_status
+        FROM scheme_status
+      `;
+
+      const params: any[] = [];
+      if (region && typeof region === 'string' && region !== 'all') {
+        query += ` WHERE region ILIKE $1`;
+        params.push(region);
+      }
+
+      query += ` ORDER BY scheme_name ASC`;
+
+      const result = await client.query(query, params);
+      res.json(result.rows);
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error('Error fetching all schemes:', error);
+    res.status(500).json({ error: 'Failed to fetch all schemes' });
+  }
+});
+
 // Search for schemes by name or ID with fuzzy matching
 router.get('/search', async (req, res) => {
   try {

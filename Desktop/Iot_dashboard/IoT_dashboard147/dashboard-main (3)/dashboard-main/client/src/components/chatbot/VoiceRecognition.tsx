@@ -25,9 +25,9 @@ const SUPPORTED_LANGUAGES = [
   { code: 'en-US', name: 'English (US)' }
 ];
 
-const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({ 
-  onTranscript, 
-  isDisabled = false 
+const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
+  onTranscript,
+  isDisabled = false
 }) => {
   const [isListening, setIsListening] = useState(false);
   const [showError, setShowError] = useState(false);
@@ -56,12 +56,12 @@ const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
     if (transcript && transcript !== previousTranscriptRef.current && listening) {
       console.log(`New transcript detected: "${transcript}"`);
       previousTranscriptRef.current = transcript;
-      
+
       // Clear previous timeout
       if (autoStopTimeout) {
         clearTimeout(autoStopTimeout);
       }
-      
+
       // Set new timeout - auto-submit after 1.5 seconds of silence
       const timeout = setTimeout(() => {
         if (transcript.trim()) {
@@ -69,10 +69,10 @@ const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
           handleSubmitTranscript();
         }
       }, 1500);
-      
+
       setAutoStopTimeout(timeout);
     }
-    
+
     // Cleanup on unmount
     return () => {
       if (autoStopTimeout) {
@@ -102,7 +102,7 @@ const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
       onTranscript(transcript);
       resetTranscript();
       SpeechRecognition.stopListening();
-      
+
       // Clear any pending auto-stop timeout
       if (autoStopTimeout) {
         clearTimeout(autoStopTimeout);
@@ -117,7 +117,7 @@ const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
       if (listening) {
         console.log('Stopping speech recognition');
         SpeechRecognition.stopListening();
-        
+
         // Clear any pending auto-stop timeout
         if (autoStopTimeout) {
           clearTimeout(autoStopTimeout);
@@ -128,21 +128,26 @@ const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
         setShowError(false);
         resetTranscript();
         previousTranscriptRef.current = '';
-        
+
+        // Stop any ongoing speech output
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+
         // Attempt to start speech recognition
-        SpeechRecognition.startListening({ 
-          continuous: true, 
-          language: language 
+        SpeechRecognition.startListening({
+          continuous: true,
+          language: language
         }).catch(error => {
           console.error('Error starting speech recognition:', error);
           setShowError(true);
         });
-        
+
         // Set a timeout to check if we're getting transcript
         if (transcriptTimeout) {
           clearTimeout(transcriptTimeout);
         }
-        
+
         setTranscriptTimeout(setTimeout(() => {
           if (!transcript && listening) {
             console.warn('No transcript received after 5 seconds');
@@ -154,20 +159,20 @@ const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
       setShowError(true);
     }
   };
-  
+
   // Change recognition language
   const changeLanguage = (newLanguage: string) => {
     console.log(`Changing speech recognition language to: ${newLanguage}`);
     setLanguage(newLanguage);
     setIsLanguageMenuOpen(false);
-    
+
     // If currently listening, restart with new language
     if (listening) {
       SpeechRecognition.stopListening();
       setTimeout(() => {
-        SpeechRecognition.startListening({ 
-          continuous: true, 
-          language: newLanguage 
+        SpeechRecognition.startListening({
+          continuous: true,
+          language: newLanguage
         }).catch(error => {
           console.error('Error restarting speech recognition with new language:', error);
           setShowError(true);
@@ -206,17 +211,17 @@ const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
         <div className="text-xs text-gray-600 flex-1 truncate">
           "{transcript.substring(0, 30)}{transcript.length > 30 ? '...' : ''}"
         </div>
-        <Button 
-          size="sm" 
-          variant="outline" 
+        <Button
+          size="sm"
+          variant="outline"
           className="h-8 px-2 text-xs"
           onClick={handleSubmitTranscript}
         >
           Use Text
         </Button>
-        <Button 
-          size="sm" 
-          variant="ghost" 
+        <Button
+          size="sm"
+          variant="ghost"
           className="h-8 w-8 p-0"
           onClick={resetTranscript}
         >
@@ -234,7 +239,7 @@ const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
         variant={isListening ? "default" : "outline"}
         className={`rounded-full h-8 w-8 p-0 ${isListening ? 'bg-red-500 hover:bg-red-600' : ''}`}
         onClick={toggleListening}
-        disabled={isDisabled}
+        disabled={isDisabled && !isListening}
       >
         {isListening ? (
           <Mic className="h-4 w-4 text-white animate-pulse" />
@@ -242,7 +247,7 @@ const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
           <Mic className="h-4 w-4" />
         )}
       </Button>
-      
+
       {/* Language selector dropdown button */}
       <div className="relative" ref={languageMenuRef}>
         <Button
@@ -256,7 +261,7 @@ const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
           <Languages className="h-3 w-3 mr-1 flex-shrink-0" />
           <span className="whitespace-nowrap">{selectedLanguageName}</span>
         </Button>
-        
+
         {/* Language dropdown menu - positioned above and to the left of button */}
         {isLanguageMenuOpen && (
           <div className="absolute z-[9999] bottom-full mb-2 right-0 w-56 bg-white dark:bg-gray-800 border-2 border-blue-400 dark:border-blue-500 rounded-lg shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200">
@@ -267,11 +272,10 @@ const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
               {SUPPORTED_LANGUAGES.map(lang => (
                 <button
                   key={lang.code}
-                  className={`w-full text-left px-4 py-3 text-sm hover:bg-blue-50 dark:hover:bg-blue-900 transition-colors border-l-4 ${
-                    lang.code === language 
-                      ? 'bg-blue-100 dark:bg-blue-800 text-blue-700 dark:text-blue-200 font-semibold border-l-blue-500' 
-                      : 'text-gray-700 dark:text-gray-200 border-l-transparent hover:border-l-blue-300'
-                  }`}
+                  className={`w-full text-left px-4 py-3 text-sm hover:bg-blue-50 dark:hover:bg-blue-900 transition-colors border-l-4 ${lang.code === language
+                    ? 'bg-blue-100 dark:bg-blue-800 text-blue-700 dark:text-blue-200 font-semibold border-l-blue-500'
+                    : 'text-gray-700 dark:text-gray-200 border-l-transparent hover:border-l-blue-300'
+                    }`}
                   onClick={() => changeLanguage(lang.code)}
                 >
                   {lang.name}
@@ -281,24 +285,24 @@ const VoiceRecognition: React.FC<VoiceRecognitionProps> = ({
           </div>
         )}
       </div>
-      
+
       {isListening && (
         <div className="text-xs text-blue-500 flex-1 truncate">
           Listening... {transcript && `"${transcript.substring(0, 20)}${transcript.length > 20 ? '...' : ''}"`}
         </div>
       )}
-      
+
       {transcript && isListening && (
-        <Button 
-          size="sm" 
-          variant="outline" 
+        <Button
+          size="sm"
+          variant="outline"
           className="h-8 px-2 text-xs"
           onClick={handleSubmitTranscript}
         >
           Send
         </Button>
       )}
-      
+
       {showError && (
         <div className="text-xs text-red-500">
           Could not access microphone. Please check permissions.

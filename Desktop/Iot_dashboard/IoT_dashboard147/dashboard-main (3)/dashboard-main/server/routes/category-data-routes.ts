@@ -2307,76 +2307,12 @@ router.get("/esr-capacity", async (req, res) => {
   }
 });
 
-// Helper function to get filtered scheme IDs (duplicated from pressure-routes to avoid circular deps)
-async function getFilteredSchemeIds(db: any, filterType: any, fullyCompleted: any) {
-  if (!filterType && (!fullyCompleted || fullyCompleted === 'false')) {
-    return null;
-  }
-
-  try {
-    if (filterType === 'commissioned') {
-      const results = await db
-        .select({ scheme_id: schemeStatuses.scheme_id })
-        .from(schemeStatuses)
-        .where(sql`LOWER(${schemeStatuses.water_supply}) = 'yes'`);
-      
-      const ids = results.map((r: any) => r.scheme_id);
-      return ids.length > 0 ? ids : ['NO_MATCHES'];
-    }
-
-    let statusConditions: string[] = [];
-    if (fullyCompleted === 'true' && (!filterType || filterType === 'fully_completed')) {
-      statusConditions = ['Completed', 'Fully-Completed', 'Fully Completed', 'fully completed'];
-    } else if (filterType) {
-      switch (filterType) {
-        case 'fully_completed':
-          statusConditions = ['Completed', 'Fully-Completed', 'Fully Completed', 'fully completed'];
-          break;
-        case 'not_connected':
-          statusConditions = ['Not-Connected', 'Not Connected', 'not connected'];
-          break;
-        case 'partially_commissioned':
-          statusConditions = ['Partially Commissioned', 'Partial Commissioned'];
-          break;
-        case 'village_work_inprogress':
-          statusConditions = ['Village work inprogress', 'Village Work In Progress'];
-          break;
-        case 'physically_completed':
-          statusConditions = ['Physically Completed'];
-          break;
-        case 'in_progress':
-          statusConditions = ['In Progress', 'Work in Progress'];
-          break;
-        case 'not_started':
-          statusConditions = ['Not Started'];
-          break;
-      }
-    }
-
-    if (statusConditions.length > 0) {
-      const results = await db
-        .select({ scheme_id: schemeStatuses.scheme_id })
-        .from(schemeStatuses)
-        .where(
-          sql`LOWER(${schemeStatuses.fully_completion_scheme_status}) IN (${sql.join(statusConditions.map(s => sql`${s.toLowerCase()}`), sql`, `)})`
-        );
-      const ids = results.map((r: any) => r.scheme_id);
-      return ids.length > 0 ? ids : ['NO_MATCHES'];
-    }
-  } catch (error) {
-    console.error("Error fetching filtered scheme IDs:", error);
-    return [];
-  }
-  return null;
-}
-
 // Division-wise summary endpoint
 // Note: This route must be defined BEFORE the generic /:category handler to avoid route conflicts
 router.get("/division-wise-summary", async (req, res) => {
   try {
-    const { region, fullyCompleted, filterType } = req.query;
+    const { region, fullyCompleted } = req.query;
     const db = await getDB();
-    console.log(`Fetching division-wise summary for region: ${region}, filter: ${filterType}`);
 
     // Build WHERE conditions based on region filter
     const whereConditions: any[] = [];
@@ -2384,13 +2320,24 @@ router.get("/division-wise-summary", async (req, res) => {
       whereConditions.push(ilike(waterSchemeData.region, region as string));
     }
 
-    // Get filtered scheme IDs
-    const filteredSchemeIds = await getFilteredSchemeIds(db, filterType, fullyCompleted);
-    if (filteredSchemeIds) {
-      if (filteredSchemeIds.length === 1 && filteredSchemeIds[0] === 'NO_MATCHES') {
-         whereConditions.push(sql`1=0`);
+    // Get fully completed scheme IDs if filter is enabled
+    if (fullyCompleted === "true") {
+      const fullyCompletedSchemeIds = (await db
+        .select({ scheme_id: schemeStatuses.scheme_id })
+        .from(schemeStatuses)
+        .where(
+          sql`LOWER(${schemeStatuses.fully_completion_scheme_status}) IN (
+            LOWER('Completed'), 
+            LOWER('Fully-Completed'), 
+            LOWER('Fully Completed'), 
+            LOWER('fully completed')
+          )`
+        )).map(r => r.scheme_id);
+      
+      if (fullyCompletedSchemeIds.length > 0) {
+        whereConditions.push(inArray(waterSchemeData.scheme_id, fullyCompletedSchemeIds));
       } else {
-         whereConditions.push(inArray(waterSchemeData.scheme_id, filteredSchemeIds));
+        whereConditions.push(sql`1=0`);
       }
     }
 
@@ -2501,7 +2448,7 @@ router.get("/division-wise-summary", async (req, res) => {
 // Note: This route must be defined BEFORE the generic /:category handler to avoid route conflicts
 router.get("/division-villages", async (req, res) => {
   try {
-    const { region, division, metric, fullyCompleted, filterType } = req.query;
+    const { region, division, metric, fullyCompleted } = req.query;
     
     if (!division) {
       return res.status(400).json({
@@ -2522,13 +2469,23 @@ router.get("/division-villages", async (req, res) => {
     }
 
     // Get fully completed scheme IDs if filter is enabled
-    // Get filtered scheme IDs
-    const filteredSchemeIds = await getFilteredSchemeIds(db, filterType, fullyCompleted);
-    if (filteredSchemeIds) {
-      if (filteredSchemeIds.length === 1 && filteredSchemeIds[0] === 'NO_MATCHES') {
-         whereConditions.push(sql`1=0`);
+    if (fullyCompleted === "true") {
+      const fullyCompletedSchemeIds = (await db
+        .select({ scheme_id: schemeStatuses.scheme_id })
+        .from(schemeStatuses)
+        .where(
+          sql`LOWER(${schemeStatuses.fully_completion_scheme_status}) IN (
+            LOWER('Completed'), 
+            LOWER('Fully-Completed'), 
+            LOWER('Fully Completed'), 
+            LOWER('fully completed')
+          )`
+        )).map(r => r.scheme_id);
+      
+      if (fullyCompletedSchemeIds.length > 0) {
+        whereConditions.push(inArray(waterSchemeData.scheme_id, fullyCompletedSchemeIds));
       } else {
-         whereConditions.push(inArray(waterSchemeData.scheme_id, filteredSchemeIds));
+        whereConditions.push(sql`1=0`);
       }
     }
 
@@ -2611,7 +2568,7 @@ router.get("/division-villages", async (req, res) => {
 // Export division villages to Excel
 router.get("/division-villages/export", async (req, res) => {
   try {
-    const { region, division, metric, fullyCompleted, filterType } = req.query;
+    const { region, division, metric, fullyCompleted } = req.query;
 
     if (!division) {
       return res.status(400).json({
@@ -2632,13 +2589,23 @@ router.get("/division-villages/export", async (req, res) => {
     }
 
     // Get fully completed scheme IDs if filter is enabled
-    // Get filtered scheme IDs
-    const filteredSchemeIds = await getFilteredSchemeIds(db, filterType, fullyCompleted);
-    if (filteredSchemeIds) {
-      if (filteredSchemeIds.length === 1 && filteredSchemeIds[0] === 'NO_MATCHES') {
-         whereConditions.push(sql`1=0`);
+    if (fullyCompleted === "true") {
+      const fullyCompletedSchemeIds = (await db
+        .select({ scheme_id: schemeStatuses.scheme_id })
+        .from(schemeStatuses)
+        .where(
+          sql`LOWER(${schemeStatuses.fully_completion_scheme_status}) IN (
+            LOWER('Completed'), 
+            LOWER('Fully-Completed'), 
+            LOWER('Fully Completed'), 
+            LOWER('fully completed')
+          )`
+        )).map(r => r.scheme_id);
+      
+      if (fullyCompletedSchemeIds.length > 0) {
+        whereConditions.push(inArray(waterSchemeData.scheme_id, fullyCompletedSchemeIds));
       } else {
-         whereConditions.push(inArray(waterSchemeData.scheme_id, filteredSchemeIds));
+        whereConditions.push(sql`1=0`);
       }
     }
 

@@ -24,6 +24,7 @@ import {
   Languages,
   Filter,
   MapPin,
+  VolumeX,
 } from "lucide-react";
 
 // Import Voice Recognition component
@@ -112,7 +113,7 @@ import {
   type ParsedQuery,
 } from "@/services/nlp-service";
 import { detectLanguageFromText, t, getResponseTemplate, Language, translateRegionName } from "@/lib/translations";
-import { translateMessageWithOpenAI, translateBotResponse, generateSQLFromText } from "@/services/openai-service";
+import { translateMessageWithOpenAI, translateBotResponse } from "@/services/openai-service";
 // Import Helpdesk integration
 import {
   detectHelpdeskIntent,
@@ -5314,6 +5315,121 @@ const CustomChatbot = ({
                 }
               },
 
+              Above55SchemeWidget: async () => {
+                const params = new URLSearchParams();
+                if (selectedRegion !== "all")
+                  params.append("region", selectedRegion);
+
+                params.append("minLpcd", "55");
+
+                // Fetch from scheme-lpcd API which now has full scheme details
+                console.log("Fetching Above55SchemeWidget data with params:", params.toString());
+
+                try {
+                  const response = await fetch(
+                    `/api/scheme-lpcd-data?${params.toString()}`,
+                  );
+
+                  if (response.ok) {
+                    const rawSchemes = await response.json();
+                    console.log("Above55SchemeWidget data fetched:", rawSchemes.length, "records");
+
+                    // Map API response to widget format
+                    const schemes = rawSchemes.map((s: any) => ({
+                      ...s,
+                      // Ensure field compatibility with CombinedSchemesWidget
+                      number_of_village: s.total_villages,
+                      // Other fields like fully_completed_villages, etc. are now directly in the response
+                    }));
+
+                    const detectedLang = detectLanguageFromText(text);
+
+                    const filterDescription =
+                      selectedRegion !== "all" ? ` in ${selectedRegion} region` : "";
+
+                    const messageText = detectedLang === 'hi'
+                      ? `📊 55 LPCD से ऊपर वाली ${schemes.length} योजनाएं मिलीं ${filterDescription}:`
+                      : detectedLang === 'mr'
+                        ? `📊 55 LPCD पेक्षा जास्त असलेल्या ${schemes.length} योजना सापडल्या ${filterDescription}:`
+                        : `📊 Found ${schemes.length} schemes with LPCD above 55 ${filterDescription}:`;
+
+                    setChatMessages((prev: ChatMessage[]) => [
+                      ...prev,
+                      {
+                        type: "bot",
+                        text: messageText,
+                        widget: "above55Scheme", // Re-use existing widget for display
+                        schemes: schemes,
+                        selectedRegion: selectedRegion,
+                        autoSpeak: fromVoice,
+                        language: detectedLang,
+                      },
+                    ]);
+                  } else {
+                    console.error("Failed to fetch data, status:", response.status);
+                    const errText = await response.text();
+                    console.error("Error details:", errText);
+                    throw new Error("Failed to fetch above 55 LPCD schemes data");
+                  }
+                } catch (error) {
+                  console.error("Error in Above55SchemeWidget handler:", error);
+                  throw error;
+                }
+              },
+
+              Below55SchemeWidget: async () => {
+                const params = new URLSearchParams();
+                if (selectedRegion !== "all")
+                  params.append("region", selectedRegion);
+
+                params.append("maxLpcd", "55");
+
+                // Fetch from scheme-lpcd API which now has full scheme details
+                try {
+                  const response = await fetch(
+                    `/api/scheme-lpcd-data?${params.toString()}`,
+                  );
+
+                  if (response.ok) {
+                    const rawSchemes = await response.json();
+                    // Map API response to widget format
+                    const schemes = rawSchemes.map((s: any) => ({
+                      ...s,
+                      // Ensure field compatibility with CombinedSchemesWidget
+                      number_of_village: s.total_villages,
+                    }));
+
+                    const detectedLang = detectLanguageFromText(text);
+
+                    const filterDescription =
+                      selectedRegion !== "all" ? ` in ${selectedRegion} region` : "";
+
+                    const messageText = detectedLang === 'hi'
+                      ? `📊 55 LPCD से नीचे वाली ${schemes.length} योजनाएं मिलीं ${filterDescription}:`
+                      : detectedLang === 'mr'
+                        ? `📊 55 LPCD पेक्षा कमी असलेल्या ${schemes.length} योजना सापडल्या ${filterDescription}:`
+                        : `📊 Found ${schemes.length} schemes with LPCD below 55 ${filterDescription}:`;
+
+                    setChatMessages((prev: ChatMessage[]) => [
+                      ...prev,
+                      {
+                        type: "bot",
+                        text: messageText,
+                        widget: "below55Scheme", // Re-use existing widget for display
+                        schemes: schemes,
+                        selectedRegion: selectedRegion,
+                        autoSpeak: fromVoice,
+                        language: detectedLang,
+                      },
+                    ]);
+                  } else {
+                    throw new Error("Failed to fetch below 55 LPCD schemes data");
+                  }
+                } catch (error) {
+                  console.error("Error in Below55SchemeWidget handler:", error);
+                  throw error;
+                }
+              },
               ConsistentAbove55LpcdWidget: async () => {
                 const params = new URLSearchParams();
                 if (selectedRegion !== "all")
@@ -6125,64 +6241,6 @@ const CustomChatbot = ({
                     autoSpeak: fromVoice,
                   },
                 ]);
-              },
-
-              Above55SchemeWidget: async () => {
-                const params = new URLSearchParams();
-                params.append("minLpcd", "55");
-                if (selectedRegion !== "all") params.append("region", selectedRegion);
-
-                try {
-                  const response = await fetch(`/api/scheme-lpcd-data?${params.toString()}`);
-                  if (response.ok) {
-                    const schemes = await response.json();
-                    setChatMessages((prev) => [
-                      ...prev,
-                      {
-                        type: "bot",
-                        text: `📊 Found ${schemes.length} schemes with LPCD > 55 ${filterDescription}:`,
-                        widget: "above55Scheme",
-                        schemes: schemes,
-                        selectedRegion: selectedRegion,
-                        autoSpeak: fromVoice,
-                      },
-                    ]);
-                  } else {
-                    throw new Error("Failed to fetch schemes above 55 lpcd");
-                  }
-                } catch (error) {
-                  console.error("Error fetching above 55 schemes:", error);
-                  throw error;
-                }
-              },
-
-              Below55SchemeWidget: async () => {
-                const params = new URLSearchParams();
-                params.append("maxLpcd", "55");
-                if (selectedRegion !== "all") params.append("region", selectedRegion);
-
-                try {
-                  const response = await fetch(`/api/scheme-lpcd-data?${params.toString()}`);
-                  if (response.ok) {
-                    const schemes = await response.json();
-                    setChatMessages((prev) => [
-                      ...prev,
-                      {
-                        type: "bot",
-                        text: `📊 Found ${schemes.length} schemes with LPCD < 55 ${filterDescription}:`,
-                        widget: "below55Scheme",
-                        schemes: schemes,
-                        selectedRegion: selectedRegion,
-                        autoSpeak: fromVoice,
-                      },
-                    ]);
-                  } else {
-                    throw new Error("Failed to fetch schemes below 55 lpcd");
-                  }
-                } catch (error) {
-                  console.error("Error fetching below 55 schemes:", error);
-                  throw error;
-                }
               },
             };
 
@@ -15980,9 +16038,16 @@ const CustomChatbot = ({
             "No keyword handler matched, trying natural language SQL...",
           );
           try {
-            const sqlData = await generateSQLFromText(text);
+            const sqlResponse = await fetch("/api/ai/text-to-sql", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ query: text }),
+            });
 
-            if (sqlData.success) {
+            if (sqlResponse.ok) {
+              const sqlData = await sqlResponse.json();
 
               if (
                 sqlData.success &&
@@ -18615,25 +18680,41 @@ const CustomChatbot = ({
               onKeyPress={(e) => e.key === "Enter" && handleSendMessage()}
               placeholder="✨ Ask me about water schemes, regions, or data..."
               className="w-full h-14 pl-6 pr-20 border-2 border-indigo-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white hover:border-indigo-300 transition-all duration-200 shadow-sm text-gray-800 placeholder-gray-500"
-              disabled={loading}
+              disabled={loading && false} // Allow typing even when loading, just disable send
             />
-            <button
-              onClick={() => handleSendMessage()}
-              disabled={loading || !input.trim()}
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 disabled:from-gray-400 disabled:to-gray-500 text-white rounded-xl flex items-center justify-center transition-all duration-200 shadow-md hover:shadow-lg transform hover:scale-105 disabled:transform-none"
-            >
-              <Send className="w-5 h-5" />
-            </button>
+            <div className="flex gap-2 absolute right-2 top-1/2 -translate-y-1/2">
+              <Button
+                onClick={() => handleSendMessage(input)}
+                disabled={!input.trim() || loading}
+                className={`rounded-xl w-10 h-10 p-0 flex items-center justify-center transition-all ${!input.trim() || loading
+                  ? "bg-gray-300 cursor-not-allowed"
+                  : "bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-md hover:shadow-lg transform hover:scale-105"
+                  }`}
+              >
+                <Send className="w-5 h-5 text-white" />
+              </Button>
+              <VoiceRecognition
+                onTranscript={(text) => {
+                  setInput(text);
+                  // Optional: Auto-send if needed, but for now just populate input
+                  // handleSendMessage(text, true);
+                }}
+                isDisabled={false} // Always enable mic so user can stop it even when loading
+              />
+              {/* Global Stop Speaker Button */}
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-xl w-10 h-10 p-0 bg-red-50 hover:bg-red-100 border-red-200 text-red-600"
+                onClick={() => {
+                  window.speechSynthesis.cancel();
+                }}
+                title="Stop Speaking"
+              >
+                <VolumeX className="w-4 h-4" />
+              </Button>
+            </div>
           </div>
-
-          {/* Voice Recognition Button */}
-          <VoiceRecognition
-            onTranscript={(text) => {
-              setInput(text);
-              handleSendMessage(text);
-            }}
-            isDisabled={loading}
-          />
         </div>
       </div>
     </div>

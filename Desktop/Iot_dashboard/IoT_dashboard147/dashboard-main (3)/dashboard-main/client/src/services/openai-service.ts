@@ -281,36 +281,3 @@ Requirements:
     return '';
   }
 }
-
-export interface TextToSQLResponse {
-  success: boolean;
-  message?: string;
-  sql?: string;
-  results?: any[];
-  formattedResponse?: string;
-  isConversational?: boolean;
-}
-
-/**
- * Call backend to generate and execute SQL from natural language
- */
-export async function generateSQLFromText(query: string): Promise<TextToSQLResponse> {
-  try {
-    const response = await fetch('/api/ai/text-to-sql', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ query }),
-    });
-
-    const data = await response.json();
-    return data;
-  } catch (error) {
-    console.error('Text-to-SQL error:', error);
-    return {
-      success: false,
-      message: "Failed to process data query."
-    };
-  }
-}
